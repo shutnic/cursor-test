@@ -1,6 +1,61 @@
 # Учебный трекер задач
 
-План реализации веб-интерфейса и серверного API. Код на этапе планирования не менялся.
+План реализации веб-интерфейса и серверного API. Сейчас выполнен этап 0: запускаемый каркас `backend/` и `frontend/`.
+
+## Запуск
+
+Требования: Node.js 26+, npm. Команды ниже запускаются из корня репозитория. PostgreSQL и Docker Compose на текущем этапе не нужны.
+
+### Backend
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+Сервер: [http://localhost:3001](http://localhost:3001)
+
+Дополнительно:
+
+```bash
+cd backend
+npm run typecheck
+npm run build
+npm start
+```
+
+### Frontend
+
+Во втором терминале:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Интерфейс: [http://localhost:5173](http://localhost:5173)
+
+Дополнительно:
+
+```bash
+cd frontend
+npm run typecheck
+npm run build
+npm run preview
+```
+
+### Проверка
+
+```bash
+node -v
+docker compose version
+curl http://localhost:3001/
+curl http://localhost:5173/
+```
+
+Скопируйте `.env.example` в `.env`, когда понадобятся переменные окружения. Чужие контейнеры PostgreSQL на портах `8701` и `8901` не используются.
 
 ## Что уже выяснено
 
