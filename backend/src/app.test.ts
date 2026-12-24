@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { after, before, describe, test } from "node:test";
 import pg from "pg";
-import { createApp } from "./app.js";
+import { createApp } from "./create-app.js";
 import { MemoryTaskRepository } from "./memory-repository.js";
 import { createStorage } from "./storage.js";
 import type { StorageKind, Task } from "./types.js";

@@ -118,6 +118,186 @@ agent mcp list-tools dbhub
 
 Ожидаемые инструменты: `execute_sql` и `search_objects`. `INSERT`/`UPDATE`/`DELETE` должны отклоняться.
 
+## Деплой на Vercel
+
+Инструкция сверена с официальной документацией Vercel. Публикация, вход в аккаунт и создание платных ресурсов выполняются только после явного согласования.
+
+Репозиторий подготовлен к одному Vercel-проекту с Services: Vite отдаёт UI, Express работает как одна Function, запросы `/api/` идут в backend. Публичный деплой, вход в аккаунт и создание Neon ещё не выполнялись. Docker Compose и локальный Postgres на `5433` на Vercel не используются.
+
+Официальные источники:
+- [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)
+- [Express on Vercel](https://vercel.com/docs/frameworks/backend/express)
+- [Vercel Services](https://vercel.com/docs/services) и [routing](https://vercel.com/docs/services/routing)
+- [Environment variables](https://vercel.com/docs/environment-variables)
+- [Marketplace Storage / Neon](https://vercel.com/docs/marketplace-storage), [Postgres on Vercel](https://vercel.com/docs/postgres)
+- [Instant Rollback](https://vercel.com/docs/instant-rollback)
+- [CLI login](https://vercel.com/docs/cli/login), [CLI deploy](https://vercel.com/docs/cli/deploy)
+- [Node.js versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)
+- [Hobby plan](https://vercel.com/docs/plans/hobby)
+
+### Конфигурация в репозитории
+
+1. Корневой [`vercel.json`](vercel.json) описывает сервисы `frontend` и `backend`. Правило `/api/` стоит раньше catch-all. Префикс `/api` сохраняется, маршруты API: `/api/health`, `/api/tasks`. Интерфейс открывается с `/`.
+
+2. Точка входа API: [`backend/src/index.ts`](backend/src/index.ts) импортирует `express` и экспортирует приложение. Фабрика маршрутов лежит в [`backend/src/create-app.ts`](backend/src/create-app.ts): Vercel иначе принимает `src/app.ts` за точку входа. `app.listen()` вызывается только вне Vercel, поэтому локальный `npm run dev`, `npm start` и Docker Compose продолжают слушать порт.
+
+3. На Vercel API использует PostgreSQL. Если `STORAGE` не задан, на Vercel берётся `postgres`. `STORAGE=memory` на Vercel отклоняется: память Function не общая и пропадает при масштабировании.
+
+4. Node.js: локально `v26.13.0`. В `package.json` обоих сервисов задано `"engines": { "node": "26.x" }`.
+
+5. Миграция схемы выполняется через `DATABASE_URL_UNPOOLED`, если переменная есть, иначе через `DATABASE_URL`. Запросы приложения идут в `DATABASE_URL`. На Vercel пул `pg` ограничен одним соединением.
+
+### Локальная проверка и сборка
+
+Из корня репозитория:
+
+```bash
+# API
+cd backend
+npm install
+npm run typecheck
+npm test
+DATABASE_URL=postgresql://tracker:tracker@localhost:5433/tracker npm test
+npm run build
+
+# UI
+cd ../frontend
+npm install
+npm run typecheck
+npm run build
+```
+
+Сборка UI: `tsc -b && vite build`, каталог результата `frontend/dist`.
+Сборка API: `tsc -p tsconfig.json`. На Vercel Express отдельный output directory не требует.
+
+Локальная проверка сервисов без логина:
+
+```bash
+npx vercel@latest dev --local
+```
+
+`vercel dev --local` читает `.env` в корне, если файл есть. Для Postgres сначала поднимите `docker compose up -d db`.
+
+### Переменные окружения сервера
+
+Задаются в Vercel: Project → Settings → Environment Variables. Для Production и Preview нужны оба набора, затем новый деплой: уже созданные деплои старые значения не подхватывают.
+
+| Переменная | Значение | Зачем |
+|---|---|---|
+| `STORAGE` | `postgres` | API читает её в [`backend/src/storage.ts`](backend/src/storage.ts); на Vercel это значение по умолчанию |
+| `DATABASE_URL` | pooled-строка Neon | запросы приложения |
+| `DATABASE_URL_UNPOOLED` | прямая строка Neon | `CREATE TABLE IF NOT EXISTS` при старте |
+
+`DATABASE_URL` и `DATABASE_URL_UNPOOLED` появляются после подключения Marketplace-базы. Не задавайте секреты с префиксом `VITE_`: Vite вшивает такие значения в браузерный бандл.
+
+`PORT` на Vercel не нужен: Function принимает HTTP сама. `MCP_DATABASE_URL` нужен только для локальной проверки через MCP.
+
+Проверка без печати секрета:
+
+```bash
+npx vercel@latest env ls
+```
+
+### Миграции
+
+Отдельного migrate-скрипта нет. При `STORAGE=postgres` API на старте выполняет:
+
+```sql
+CREATE TABLE IF NOT EXISTS tasks (
+  id uuid PRIMARY KEY,
+  title text NOT NULL,
+  completed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL
+)
+```
+
+Это `migrate()` в [`backend/src/postgres-repository.ts`](backend/src/postgres-repository.ts). На Neon миграция идёт по `DATABASE_URL_UNPOOLED`, потому что pooled-соединение рассчитано на короткие запросы приложения.
+
+`db/init.sql` относится к локальному Docker: роль `tracker_ro` и гранты. На Neon его автоматически не применяют. Для работы приложения достаточно `CREATE TABLE IF NOT EXISTS` из API. Если нужен read-only пользователь для MCP, роль создаётся отдельно в кабинете базы.
+
+Проверка схемы после первого запроса к API: в dashboard базы выполнить `SELECT to_regclass('public.tasks');`.
+
+Откат деплоя схему БД не откатывает. Instant Rollback возвращает код, данные и таблица остаются.
+
+### Порядок деплоя
+
+Сначала preview, production — только после явного подтверждения. Первый деплой нового проекта Vercel всё равно считает production.
+
+Команды ниже создают ресурсы в аккаунте. Их запускайте сами.
+
+```bash
+npx vercel@latest login
+npx vercel@latest link
+npx vercel@latest install neon --name cursor-test-db --billing-plan free -e production -e preview
+```
+
+В Settings проверьте, что появились `DATABASE_URL` и `DATABASE_URL_UNPOOLED`, и добавьте `STORAGE=postgres`.
+
+Preview:
+
+```bash
+npx vercel@latest deploy
+```
+
+Проверка preview-URL:
+
+```bash
+curl https://<preview-host>/api/health
+curl https://<preview-host>/api/tasks
+```
+
+Ожидается `{"status":"ok","storage":"postgres"}`. Затем в браузере: создать задачу, отметить выполнение, обновить страницу.
+
+Production после проверки:
+
+```bash
+npx vercel@latest deploy --prod
+```
+
+Либо Git: подключить `https://github.com/shutnic/cursor-test`, production branch обычно `main`. Перед Git-деплоем выберите, какая ветка будет production.
+
+Локальная сборка с последующей загрузкой, если нужна:
+
+```bash
+npx vercel@latest pull --yes --environment=preview
+npx vercel@latest build
+npx vercel@latest deploy --prebuilt
+```
+
+Для production: `--environment=production`, `vercel build --prod`, `vercel deploy --prebuilt --prod`.
+
+### Возврат к предыдущей версии
+
+Официальный способ: Instant Rollback.
+
+1. Dashboard → проект → Production Deployment → Instant Rollback.
+2. Выбрать предыдущий production-деплой.
+3. Подтвердить.
+
+Hobby откатывает только на непосредственно предыдущий production-деплой. Pro/Enterprise — на любой ранее публиковавшийся production-деплой.
+
+После отката Vercel перестаёт автоматически назначать production-домен новым пушам. Вернуть обычное поведение: Manage → Promote, либо:
+
+```bash
+npx vercel@latest promote <deployment-id-or-url>
+```
+
+Откат не пересобирает проект и не меняет переменные окружения: остаётся сборка выбранного деплоя.
+
+### Действия, требующие входа в аккаунт или подтверждения расходов
+
+- `vercel login` / `vercel signup` и доступ к аккаунту Vercel
+- импорт GitHub-репозитория в Vercel
+- `vercel install neon` и выбор `--billing-plan`
+- любой не-free план Neon или другого Postgres из Marketplace
+- первый `vercel deploy`: для нового проекта это production
+- `vercel deploy --prod`
+- Instant Rollback и Promote в production
+- переход Hobby → Pro: карта, $20 за developer seat
+- свой домен, Deployment Protection, spend limits на Pro
+
+Hobby бесплатный в пределах лимитов; при превышении функции останавливаются, отдельного spend management на Hobby нет. Pro считает Functions сверх кредита. Хранилище Marketplace может тарифицироваться отдельно, даже если само приложение на Hobby.
+
 ## Что уже выяснено
 
 Репозиторий пустой: только этот README. Ветка `main` совпадает с `origin/main` (`https://github.com/shutnic/cursor-test.git`), рабочее дерево чистое, доступ `git ls-remote` к GitHub проходит.
