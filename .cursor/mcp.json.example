@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "dbhub": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@bytebase/dbhub@latest",
+        "--transport",
+        "stdio",
+        "--config",
+        "dbhub.toml"
+      ],
+      "env": {
+        "MCP_DB_PASSWORD": "replace-with-local-password"
+      }
+    }
+  }
+}
