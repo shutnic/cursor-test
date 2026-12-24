@@ -10,3 +10,4 @@ coverage/
 .cursor/mcp.json
 *.log
 .DS_Store
+.env*
