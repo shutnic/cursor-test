@@ -11,7 +11,14 @@ export type StorageHandle = {
 };
 
 export function readStorageKind(value: string | undefined): StorageKind {
-  if (!value || value === "memory") {
+  if (!value) {
+    return process.env.VERCEL ? "postgres" : "memory";
+  }
+
+  if (value === "memory") {
+    if (process.env.VERCEL) {
+      throw new Error("STORAGE=postgres is required on Vercel");
+    }
     return "memory";
   }
 
@@ -38,8 +45,23 @@ export async function createStorage(
     throw new Error("DATABASE_URL is required when STORAGE=postgres");
   }
 
-  const pool = new pg.Pool({ connectionString: databaseUrl });
-  await migrate(pool);
+  const pool = new pg.Pool({
+    connectionString: databaseUrl,
+    max: process.env.VERCEL ? 1 : 10,
+  });
+  const migrateUrl = process.env.DATABASE_URL_UNPOOLED ?? databaseUrl;
+  const migratePool =
+    migrateUrl === databaseUrl
+      ? pool
+      : new pg.Pool({ connectionString: migrateUrl, max: 1 });
+
+  try {
+    await migrate(migratePool);
+  } finally {
+    if (migratePool !== pool) {
+      await migratePool.end();
+    }
+  }
 
   return {
     storage: "postgres",

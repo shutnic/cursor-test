@@ -5,6 +5,9 @@ coverage/
 *.tsbuildinfo
 .env
 .env.local
+.env*.local
+.vercel
 .cursor/mcp.json
 *.log
 .DS_Store
+.env*
