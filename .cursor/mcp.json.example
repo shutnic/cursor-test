@@ -8,7 +8,7 @@
         "--transport",
         "stdio",
         "--config",
-        "${workspaceFolder}/dbhub.toml"
+        "dbhub.toml"
       ],
       "env": {
         "MCP_DB_PASSWORD": "replace-with-local-password"

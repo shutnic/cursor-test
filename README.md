@@ -102,6 +102,22 @@ curl http://localhost:8080/api/health
 
 Для read-only проверки БД скопируйте [`.cursor/mcp.json.example`](.cursor/mcp.json.example) в `.cursor/mcp.json` и подставьте локальный пароль роли `tracker_ro`. Файл `.cursor/mcp.json` в git не попадает. Конфиг указывает только на `localhost:5433`.
 
+Перед проверкой поднимите базу:
+
+```bash
+docker compose up -d db
+```
+
+В Cursor CLI сервер нужно одобрить один раз:
+
+```bash
+agent mcp enable dbhub
+agent mcp list
+agent mcp list-tools dbhub
+```
+
+Ожидаемые инструменты: `execute_sql` и `search_objects`. `INSERT`/`UPDATE`/`DELETE` должны отклоняться.
+
 ## Что уже выяснено
 
 Репозиторий пустой: только этот README. Ветка `main` совпадает с `origin/main` (`https://github.com/shutnic/cursor-test.git`), рабочее дерево чистое, доступ `git ls-remote` к GitHub проходит.
