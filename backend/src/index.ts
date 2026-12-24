@@ -1,19 +1,30 @@
-import cors from "cors";
-import express from "express";
+import { config } from "dotenv";
+import { createApp } from "./app.js";
+import { createStorage, readStorageKind } from "./storage.js";
+
+config({ path: [".env", "../.env"] });
 
 const port = Number(process.env.PORT ?? 3001);
-const app = express();
+const storage = await createStorage(
+  readStorageKind(process.env.STORAGE),
+  process.env.DATABASE_URL,
+);
+const app = createApp(storage.repository, storage.storage);
 
-app.use(cors());
-app.use(express.json());
-
-app.get("/", (_req, res) => {
-  res.json({
-    service: "task-tracker-backend",
-    stage: "scaffold",
-  });
+const server = app.listen(port, () => {
+  console.log(
+    `Backend listening on http://localhost:${port} (storage=${storage.storage})`,
+  );
 });
 
-app.listen(port, () => {
-  console.log(`Backend listening on http://localhost:${port}`);
+async function shutdown(): Promise<void> {
+  server.close();
+  await storage.close();
+}
+
+process.on("SIGINT", () => {
+  void shutdown();
+});
+process.on("SIGTERM", () => {
+  void shutdown();
 });

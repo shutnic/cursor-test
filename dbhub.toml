@@ -1,0 +1,13 @@
+[[sources]]
+id = "tracker"
+dsn = "postgres://tracker_ro:${MCP_DB_PASSWORD}@localhost:5433/tracker"
+
+[[tools]]
+name = "execute_sql"
+source = "tracker"
+readonly = true
+max_rows = 100
+
+[[tools]]
+name = "search_objects"
+source = "tracker"

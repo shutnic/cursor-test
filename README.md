@@ -1,12 +1,22 @@
 # Учебный трекер задач
 
-План реализации веб-интерфейса и серверного API. Сейчас выполнен этап 0: запускаемый каркас `backend/` и `frontend/`.
+MVP: создание задачи, список и отметка выполнения. API и UI работают с хранилищем в памяти или в PostgreSQL без изменения контракта.
 
 ## Запуск
 
-Требования: Node.js 26+, npm. Команды ниже запускаются из корня репозитория. PostgreSQL и Docker Compose на текущем этапе не нужны.
+Требования: Node.js 26+, npm. Для PostgreSQL и Docker-деплоя нужен Docker Compose. Команды ниже запускаются из корня репозитория.
 
-### Backend
+Скопируйте пример окружения:
+
+```bash
+cp .env.example .env
+```
+
+Чужие контейнеры PostgreSQL на портах `8701` и `8901` не используются. База этого проекта слушает `localhost:5433`.
+
+### Режим в памяти
+
+По умолчанию backend стартует с `STORAGE=memory`, если `.env` не задаёт другое значение.
 
 ```bash
 cd backend
@@ -15,17 +25,6 @@ npm run dev
 ```
 
 Сервер: [http://localhost:3001](http://localhost:3001)
-
-Дополнительно:
-
-```bash
-cd backend
-npm run typecheck
-npm run build
-npm start
-```
-
-### Frontend
 
 Во втором терминале:
 
@@ -37,10 +36,55 @@ npm run dev
 
 Интерфейс: [http://localhost:5173](http://localhost:5173)
 
-Дополнительно:
+### Режим PostgreSQL
 
 ```bash
-cd frontend
+docker compose up -d db
+```
+
+В `.env` укажите:
+
+```bash
+STORAGE=postgres
+DATABASE_URL=postgresql://tracker:tracker@localhost:5433/tracker
+```
+
+Затем снова:
+
+```bash
+cd backend
+npm run dev
+```
+
+и frontend, как выше.
+
+### Docker Compose
+
+Полный стек `db` + `api` + `web`:
+
+```bash
+docker compose up --build
+```
+
+Интерфейс: [http://localhost:8080](http://localhost:8080)
+
+Остановка только этого проекта:
+
+```bash
+docker compose down
+```
+
+### Тесты и сборка
+
+```bash
+cd backend
+npm run typecheck
+npm test
+DATABASE_URL=postgresql://tracker:tracker@localhost:5433/tracker npm test
+npm run build
+npm start
+
+cd ../frontend
 npm run typecheck
 npm run build
 npm run preview
@@ -49,13 +93,14 @@ npm run preview
 ### Проверка
 
 ```bash
-node -v
-docker compose version
-curl http://localhost:3001/
-curl http://localhost:5173/
+curl http://localhost:3001/api/health
+curl http://localhost:3001/api/tasks
+curl http://localhost:8080/api/health
 ```
 
-Скопируйте `.env.example` в `.env`, когда понадобятся переменные окружения. Чужие контейнеры PostgreSQL на портах `8701` и `8901` не используются.
+### MCP
+
+Для read-only проверки БД скопируйте [`.cursor/mcp.json.example`](.cursor/mcp.json.example) в `.cursor/mcp.json` и подставьте локальный пароль роли `tracker_ro`. Файл `.cursor/mcp.json` в git не попадает. Конфиг указывает только на `localhost:5433`.
 
 ## Что уже выяснено
 
